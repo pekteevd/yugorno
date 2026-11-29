@@ -79,7 +79,8 @@ app.get("/api/map-uploads/:filename", async (req, res, next) => {
     const auth = initData ? validateTelegramInitData(initData, botEnabled ? BOT_TOKEN : "", AUTH_MAX_AGE_SECONDS) : null;
     const phoneSession = verifyPhoneSession(req.get("X-Yugorno-Session"));
     const userId = auth?.ok && auth.user?.id ? String(auth.user.id) : phoneSession?.id || (isLocalDemoAdminRequest(req) ? "local-tester" : null);
-    const isModerator = isLocalDemoAdminRequest(req) || MAP_MODERATORS.has(String(userId || ""));
+    const role = await resolveUserRole(userId);
+    const isModerator = isLocalDemoAdminRequest(req) || MAP_MODERATORS.has(String(userId || "")) || ["owner", "admin"].includes(role);
     const allowed = await canViewMapUpload(userId, filename, isModerator);
     if (!allowed) return res.sendStatus(404);
     const isPublic = await canViewMapUpload(null, filename, false);
@@ -291,7 +292,6 @@ function requireTelegramUser(req, res, next) {
   const result = validateTelegramInitData(initData, botEnabled ? BOT_TOKEN : "", AUTH_MAX_AGE_SECONDS);
   if (!result.ok || !result.user?.id) return res.status(401).json({ ok: false, error: "telegram_auth_required" });
   req.telegramUser = result.user;
-  registerKnownUser(result.user).catch(error => console.error("Could not register Telegram user:", error.message));
   next();
 }
 

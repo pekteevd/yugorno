@@ -207,3 +207,10 @@ test('production owner administration and desktop pairing are protected on the s
   assert.match(env, /YUGORNO_OWNER_TELEGRAM_ID=/);
   assert.match(env, /SESSION_SECRET=/);
 });
+
+
+test('application owners and administrators can access private map moderation uploads', async () => {
+  const server = await readFile(new URL('./server.js', import.meta.url), 'utf8');
+  assert.match(server, /const role = await resolveUserRole\(userId\)/);
+  assert.match(server, /\["owner", "admin"\]\.includes\(role\)/);
+});
