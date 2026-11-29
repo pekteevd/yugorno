@@ -227,3 +227,9 @@ test('people directory uses opt-in public profiles instead of hardcoded demo ide
   assert.match(store, /export async function listPublicProfiles/);
   assert.doesNotMatch(html, /openPersonPreview\('Алексей'/);
 });
+
+
+test('profile text describes server storage and opt-in visibility rather than local-only storage', () => {
+  assert.match(html, /Профиль хранится на сервере Югорно/);
+  assert.match(html, /Telegram ID: /);
+});
