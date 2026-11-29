@@ -1,0 +1,56 @@
+name: Build Deployka package
+
+on:
+  push:
+    branches:
+      - feature/journeys-create-admin-directions
+    paths:
+      - 'mini-app/temp-upload-0.6.1/**'
+      - '.github/workflows/build-deployka-package.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout test branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/journeys-create-admin-directions
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: ''
+
+      - name: Install dependencies and run tests
+        working-directory: mini-app/temp-upload-0.6.1
+        run: |
+          npm install
+          npm test
+
+      - name: Create clean deployment package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p deploy-package
+          git archive HEAD mini-app/temp-upload-0.6.1 | tar -x --strip-components=3 -C deploy-package
+          cd deploy-package
+          npm install --package-lock-only --omit=dev
+          rm -rf node_modules .yugorno-data .yugorno-uploads .yugorno-private-uploads
+          find . -name '.DS_Store' -delete
+          cd ..
+          zip -qr yugorno-deployka-test.zip deploy-package
+          mv yugorno-deployka-test.zip yugorno-deployka-test.zip
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: yugorno-deployka-test
+          path: yugorno-deployka-test.zip
+          if-no-files-found: error
+          retention-days: 7
