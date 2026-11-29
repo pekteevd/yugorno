@@ -189,3 +189,16 @@ test('approximate map coordinates are rounded before being returned publicly', a
   assert.equal((await store.listPlaces()).find(item => item.id === place.id).lng, 47.65);
   assert.equal((await store.getPlace(place.id)).lat, 56.12);
 });
+
+
+test('public people directory only includes profiles that explicitly opted in and hides Telegram IDs', async () => {
+  await store.saveProfile(901, { name: 'Открытый участник', city: 'Марий Эл', interest: 'Природа', discoverable: true });
+  await store.saveProfile(902, { name: 'Закрытый участник', city: 'Казань', interest: 'Походы', discoverable: false });
+  const people = await store.listPublicProfiles();
+  assert.equal(people.some(person => person.name === 'Открытый участник'), true);
+  assert.equal(people.some(person => person.name === 'Закрытый участник'), false);
+  const publicPerson = people.find(person => person.name === 'Открытый участник');
+  assert.ok(publicPerson.id);
+  assert.equal(Object.hasOwn(publicPerson, 'userId'), false);
+  assert.equal(Object.hasOwn(publicPerson, 'authorId'), false);
+});

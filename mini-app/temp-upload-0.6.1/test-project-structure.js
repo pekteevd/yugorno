@@ -214,3 +214,16 @@ test('application owners and administrators can access private map moderation up
   assert.match(server, /const role = await resolveUserRole\(userId\)/);
   assert.match(server, /\["owner", "admin"\]\.includes\(role\)/);
 });
+
+
+test('people directory uses opt-in public profiles instead of hardcoded demo identities', async () => {
+  const html = await readFile(new URL('./public/index.html', import.meta.url), 'utf8');
+  const server = await readFile(new URL('./server.js', import.meta.url), 'utf8');
+  const store = await readFile(new URL('./data-store.js', import.meta.url), 'utf8');
+  assert.match(html, /id="people-directory"/);
+  assert.match(html, /id="profile-discoverable"/);
+  assert.match(html, /async function loadPeopleDirectory/);
+  assert.match(server, /app\.get\("\/api\/people"/);
+  assert.match(store, /export async function listPublicProfiles/);
+  assert.doesNotMatch(html, /openPersonPreview\('Алексей'/);
+});

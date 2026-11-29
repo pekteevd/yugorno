@@ -80,12 +80,9 @@ main{padding:30px 36px 60px;min-width:0}.top{display:flex;justify-content:space-
   </section>
 
   <section class="view" id="people">
-    <div class="section-head"><h3>Люди, которым по пути</h3><span>Примеры профилей для знакомства с интерфейсом</span></div>
-    <div class="grid">
-      <article class="card"><div class="card-body"><div class="avatar" style="width:52px;height:52px">А</div><h4 style="margin-top:12px">Алексей</h4><div class="meta">Петрозаводск · автопутешествия</div><p>Люблю длинные дороги, северные берега и небольшие компании.</p><button class="btn outline" onclick="openPersonPreview('Алексей','Петрозаводск · автопутешествия','Люблю длинные дороги, северные берега и небольшие компании.')">Профиль</button></div></article>
-      <article class="card"><div class="card-body"><div class="avatar" style="width:52px;height:52px">М</div><h4 style="margin-top:12px">Марина</h4><div class="meta">Казань · культура и тропы</div><p>Ищу локальные истории, ремёсла и места вне туристических маршрутов.</p><button class="btn outline" onclick="openPersonPreview('Марина','Казань · культура и тропы','Ищу локальные истории, ремёсла и места вне туристических маршрутов.')">Профиль</button></div></article>
-      <article class="card"><div class="card-body"><div class="avatar" style="width:52px;height:52px">И</div><h4 style="margin-top:12px">Илья</h4><div class="meta">Москва · пешие и водные маршруты</div><p>Байдарка, палатка, костёр. Открыт к новым маршрутам и людям.</p><button class="btn outline" onclick="openPersonPreview('Илья','Москва · пешие и водные маршруты','Байдарка, палатка, костёр. Открыт к новым маршрутам и людям.')">Профиль</button></div></article>
-    </div>
+    <div class="section-head"><h3>Люди, которым по пути</h3><span>Профили участников, открытые для знакомства</span></div>
+    <div class="grid" id="people-directory"><div class="empty">Загружаем открытые профили…</div></div>
+    <p style="font-size:12px;color:var(--muted);margin-top:12px">В каталоге отображаются только участники, которые сами включили публичный показ профиля. Telegram ID и контакты не публикуются.</p>
   </section>
 
   <section class="view" id="trips">
@@ -112,7 +109,7 @@ main{padding:30px 36px 60px;min-width:0}.top{display:flex;justify-content:space-
 
   <section class="view" id="profile">
     <div class="section-head"><h3>Мой профиль</h3><span>Профиль участника Югорно</span></div>
-    <div class="panel" style="max-width:650px"><div style="display:flex;align-items:center;gap:15px;margin-bottom:20px"><div class="avatar" id="profile-avatar" style="width:65px;height:65px;font-size:22px">К</div><div><h3 id="profile-display-name" style="margin:0">КУНДЫШ</h3><small id="profile-account-note" style="color:var(--muted)">Локальный администратор тестовой версии</small></div></div><div id="profile-summary"><div class="field"><label>Имя</label><div id="profile-summary-name">КУНДЫШ</div></div><div class="field"><label>Город или регион</label><div id="profile-summary-city">Не указан</div></div><div class="field"><label>Интересы</label><div id="profile-summary-interest">Не указаны</div></div><button class="btn" type="button" onclick="setProfileEditMode(true)">Редактировать профиль</button></div><div id="profile-edit-form" hidden><div class="field"><label>Фотография профиля</label><input id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp"><small style="color:var(--muted)">JPG, PNG или WebP, до 5 МБ</small><img id="profile-photo-preview" alt="Предпросмотр фото профиля" style="display:none;width:88px;height:88px;object-fit:cover;border-radius:50%;margin-top:10px"></div><div class="field"><label>Как к вам обращаться</label><input id="profile-name" placeholder="Ваше имя"></div><div class="field"><label>Город или регион</label><input id="profile-city" placeholder="Например, Йошкар-Ола"></div><div class="field"><label>Что вам интересно</label><select id="profile-interest"><option>Авторские путешествия</option><option>Поиск попутчиков</option><option>Походы и природа</option><option>Культура и локальные места</option><option>Фестивали и события</option></select></div><button class="btn" type="button" onclick="saveProfile()">Сохранить изменения</button><button class="btn outline" type="button" onclick="setProfileEditMode(false)">Отмена</button></div><p style="font-size:12px;color:var(--muted);margin-top:12px">Локальный профиль хранится на этом компьютере. В Telegram он будет связан с аккаунтом участника.</p></div>
+    <div class="panel" style="max-width:650px"><div style="display:flex;align-items:center;gap:15px;margin-bottom:20px"><div class="avatar" id="profile-avatar" style="width:65px;height:65px;font-size:22px">К</div><div><h3 id="profile-display-name" style="margin:0">КУНДЫШ</h3><small id="profile-account-note" style="color:var(--muted)">Локальный администратор тестовой версии</small></div></div><div id="profile-summary"><div class="field"><label>Имя</label><div id="profile-summary-name">КУНДЫШ</div></div><div class="field"><label>Город или регион</label><div id="profile-summary-city">Не указан</div></div><div class="field"><label>Интересы</label><div id="profile-summary-interest">Не указаны</div></div><button class="btn" type="button" onclick="setProfileEditMode(true)">Редактировать профиль</button></div><div id="profile-edit-form" hidden><div class="field"><label>Фотография профиля</label><input id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp"><small style="color:var(--muted)">JPG, PNG или WebP, до 5 МБ</small><img id="profile-photo-preview" alt="Предпросмотр фото профиля" style="display:none;width:88px;height:88px;object-fit:cover;border-radius:50%;margin-top:10px"></div><div class="field"><label>Как к вам обращаться</label><input id="profile-name" placeholder="Ваше имя"></div><div class="field"><label>Город или регион</label><input id="profile-city" placeholder="Например, Йошкар-Ола"></div><div class="field"><label>Что вам интересно</label><select id="profile-interest"><option>Авторские путешествия</option><option>Поиск попутчиков</option><option>Походы и природа</option><option>Культура и локальные места</option><option>Фестивали и события</option></select></div><div class="field"><label style="display:flex;align-items:center;gap:9px"><input id="profile-discoverable" type="checkbox" style="width:auto"> Показывать мой профиль в разделе «Люди»</label><small style="color:var(--muted)">Имя, город, интересы и фото будут видны другим участникам. Включение добровольное.</small></div><button class="btn" type="button" onclick="saveProfile()">Сохранить изменения</button><button class="btn outline" type="button" onclick="setProfileEditMode(false)">Отмена</button></div><p style="font-size:12px;color:var(--muted);margin-top:12px">Локальный профиль хранится на этом компьютере. В Telegram он будет связан с аккаунтом участника.</p></div>
     <section class="panel" id="browser-login-panel" hidden style="max-width:650px;margin-top:18px">
       <h3>Вход администратора с ноутбука</h3>
       <p style="color:var(--muted)">Нажмите «Получить код». Затем откройте Югорно на телефоне в основном Telegram-аккаунте и подтвердите вход этим кодом.</p>
@@ -274,10 +271,15 @@ function renderProfileSummary(name,city,interest,imageUrl=window.yugornoProfileI
 }
 async function saveProfile(){
   const n=document.getElementById('profile-name').value.trim(),c=document.getElementById('profile-city').value.trim(),i=document.getElementById('profile-interest').value;
+  const discoverable=document.getElementById('profile-discoverable')?.checked===true;
   let imageUrl=window.yugornoProfileImageUrl||'';
   if(!n){toast('Укажи имя для профиля');return}
-  if(!window.yugornoTelegramUser||(!window.Telegram?.WebApp?.initData&&!window.yugornoLocalDemo)){localStorage.setItem('yugorno-profile',JSON.stringify({n,c,i,imageUrl}));renderProfileSummary(n,c,i,imageUrl);setProfileEditMode(false);toast('Профиль сохранён в этом браузере');return}
-  try{const photo=document.getElementById('profile-photo')?.files?.[0];if(photo)imageUrl=await uploadImageFile(photo);await telegramApi('/api/profile',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({name:n,city:c,interest:i,...(imageUrl?{imageUrl}:{})})});renderProfileSummary(n,c,i,imageUrl);setProfileEditMode(false);toast('Профиль сохранён в Югорно')}catch(error){toast(error.message||'Ошибка сохранения')}
+  if(!window.yugornoTelegramUser||(!window.Telegram?.WebApp?.initData&&!window.yugornoLocalDemo&&!window.yugornoBrowserSession)){localStorage.setItem('yugorno-profile',JSON.stringify({n,c,i,imageUrl,discoverable}));renderProfileSummary(n,c,i,imageUrl);setProfileEditMode(false);toast('Профиль сохранён в этом браузере');return}
+  try{
+    const photo=document.getElementById('profile-photo')?.files?.[0];if(photo)imageUrl=await uploadImageFile(photo);
+    await telegramApi('/api/profile',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({name:n,city:c,interest:i,discoverable,...(imageUrl?{imageUrl}:{})})});
+    renderProfileSummary(n,c,i,imageUrl);setProfileEditMode(false);await loadPeopleDirectory();toast('Профиль сохранён в Югорно');
+  }catch(error){toast(error.message||'Ошибка сохранения')}
 }
 const saved=JSON.parse(localStorage.getItem('yugorno-profile')||'{}');if(saved.n){document.getElementById('profile-name').value=saved.n;document.getElementById('profile-city').value=saved.c||'';document.querySelector('.user span').textContent=saved.n}
 // Telegram Mini App: safe initialization; browser preview remains available outside Telegram.
@@ -311,7 +313,7 @@ async function authenticateTelegram(tg){
     const profileHeading = document.querySelector('#profile .panel h3');
     const profileNote = document.querySelector('#profile .panel small');
     if (profileHeading) profileHeading.textContent = displayName;
-    if (profileNote) profileNote.textContent = 'Аккаунт подтверждён Telegram';
+    if (profileNote) profileNote.textContent = 'Telegram ID: ' + user.id;
     const profileInput = document.getElementById('profile-name');
     if (profileInput && !profileInput.value) profileInput.value = displayName;
     window.yugornoTelegramUser = user;
@@ -348,8 +350,28 @@ async function showCommunityMembers(id,title){try{const result=await telegramApi
 async function removeCommunityMemberFromList(communityId,memberId,title){if(!await askConfirm('Убрать участника из сообщества?'))return;try{await telegramApi(`/api/my/communities/${encodeURIComponent(communityId)}/members/${encodeURIComponent(memberId)}`,{method:'DELETE'});await loadMyCommunities();await showCommunityMembers(communityId,title);toast('Участник удалён из сообщества')}catch(error){toast(error.message||'Не удалось убрать участника')}}
 async function openTripDetails(id){try{const result=await telegramApi(`/api/trips/${encodeURIComponent(id)}`);const trip=result.item;const back=document.getElementById('modal-back'),fields=document.getElementById('modal-fields');document.getElementById('modal-title').textContent=trip.title;document.getElementById('modal-desc').textContent=[trip.place,trip.date,trip.kind].filter(Boolean).join(' · ');fields.replaceChildren();if(trip.imageUrl){const photo=document.createElement('img');photo.src=trip.imageUrl;photo.alt=trip.title;photo.style.cssText='width:100%;max-height:260px;object-fit:cover;border-radius:14px;margin-bottom:12px';fields.append(photo)}const description=document.createElement('p');description.style.whiteSpace='pre-wrap';description.textContent=trip.description||'Описание пока не добавлено';const count=document.createElement('small');count.style.color='var(--muted)';count.textContent=`Откликов: ${trip.interestCount||0}`;const action=document.createElement('button');action.className='btn';action.textContent='Откликнуться';action.addEventListener('click',()=>expressInterest(id));fields.append(description,count,action);const pageButton=document.createElement('button');pageButton.className='btn outline';pageButton.textContent='Открыть страницу целиком';pageButton.addEventListener('click',()=>{closeModal();openDetailPage({type:'trip',id:trip.id,title:trip.title,subtitle:[trip.place,trip.date,trip.kind].filter(Boolean).join(' · '),description:trip.description,imageUrl:trip.imageUrl,published:true})});const actions=document.querySelector('#modal-back .modal-actions');actions.replaceChildren(pageButton);actions.style.display='flex';back.classList.add('show')}catch(error){toast(error.message||'Не удалось открыть путешествие')}}
 async function showTripInterests(id,title){try{const result=await telegramApi(`/api/my/trips/${encodeURIComponent(id)}/interests`);const back=document.getElementById('modal-back'),fields=document.getElementById('modal-fields');document.querySelector('#modal-back .modal-actions').style.display='none';document.getElementById('modal-title').textContent=`Отклики: ${title}`;document.getElementById('modal-desc').textContent=`Участников: ${result.items.length}`;fields.replaceChildren();if(!result.items.length){const empty=document.createElement('p');empty.textContent='Пока никто не откликнулся';fields.append(empty)}result.items.forEach(person=>{const row=document.createElement('div');row.className='community';const info=document.createElement('div');const name=document.createElement('strong');name.textContent=person.name;const meta=document.createElement('small');meta.textContent=[person.city,person.interest].filter(Boolean).join(' · ')||'Профиль пока не заполнен';info.append(name,meta);row.append(info);fields.append(row)});back.classList.add('show')}catch(error){toast(error.message||'Не удалось загрузить отклики')}}
-async function loadServerProfile(){try{const result=await telegramApi('/api/profile');const p=result.profile||{};const user=window.yugornoTelegramUser||{};const fallbackName=[user.first_name,user.last_name].filter(Boolean).join(' ')||(user.username?'@'+user.username:'Путешественник');const name=p.name||fallbackName;document.getElementById('profile-name').value=name;document.getElementById('profile-city').value=p.city||'';const select=document.getElementById('profile-interest');if(p.interest&&[...select.options].some(o=>o.value===p.interest||o.text===p.interest))select.value=p.interest;renderProfileSummary(name,p.city||'',p.interest||'',p.imageUrl||'');if(p.imageUrl){const preview=document.getElementById('profile-photo-preview');preview.src=p.imageUrl;preview.style.display='block'}setProfileEditMode(false)}catch(error){console.warn('Профиль не загружен:',error.message)}}
+async function loadServerProfile(){try{const result=await telegramApi('/api/profile');const p=result.profile||{};const user=window.yugornoTelegramUser||{};const fallbackName=[user.first_name,user.last_name].filter(Boolean).join(' ')||(user.username?'@'+user.username:'Путешественник');const name=p.name||fallbackName;document.getElementById('profile-name').value=name;document.getElementById('profile-city').value=p.city||'';document.getElementById('profile-discoverable').checked=p.discoverable===true;const select=document.getElementById('profile-interest');if(p.interest&&[...select.options].some(o=>o.value===p.interest||o.text===p.interest))select.value=p.interest;renderProfileSummary(name,p.city||'',p.interest||'',p.imageUrl||'');if(p.imageUrl){const preview=document.getElementById('profile-photo-preview');preview.src=p.imageUrl;preview.style.display='block'}setProfileEditMode(false)}catch(error){console.warn('Профиль не загружен:',error.message)}}
 
+async function loadPeopleDirectory(){
+  const host=document.getElementById('people-directory');if(!host)return;
+  try{
+    const response=await fetch('/api/people',{cache:'no-store'}),result=await response.json();
+    if(!response.ok||!result.ok)throw new Error('Не удалось загрузить каталог');
+    host.replaceChildren();
+    if(!result.items.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='Пока нет открытых профилей. Если хочешь познакомиться с участниками, включи показ своего профиля в настройках.';host.append(empty);return}
+    result.items.forEach(person=>{
+      const card=document.createElement('article');card.className='card';
+      if(person.imageUrl){const image=document.createElement('img');image.src=person.imageUrl;image.alt='Фото профиля '+person.name;image.style.cssText='width:100%;height:150px;object-fit:cover';card.append(image)}
+      const body=document.createElement('div');body.className='card-body';
+      const name=document.createElement('h4');name.textContent=person.name;
+      const meta=document.createElement('div');meta.className='meta';meta.textContent=person.city||'Регион не указан';
+      const interest=document.createElement('p');interest.textContent=person.interest||'Интересы пока не указаны';
+      const details=document.createElement('button');details.className='btn outline';details.textContent='Подробнее';
+      details.addEventListener('click',()=>showInfoModal(person.name,person.city||'Участник Югорно',[person.interest||'Интересы пока не указаны'],{type:'person',id:person.id,title:person.name,subtitle:person.city||'Участник Югорно',description:person.interest||''}));
+      body.append(name,meta,interest,details);card.append(body);host.append(card);
+    });
+  }catch(error){host.innerHTML='<div class="empty">Не удалось загрузить участников. Попробуйте обновить страницу.</div>';console.warn('Каталог людей недоступен:',error.message)}
+}
 async function refreshAccessUI(){
   try{
     const me=await telegramApi('/api/me');
@@ -451,6 +473,7 @@ async function initLocalDemoMode(){
 }
 initLocalDemoMode();
 initBrowserSession();
+loadPeopleDirectory();
 
 async function loadImageManifest(){
   try {

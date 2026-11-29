@@ -214,11 +214,35 @@ export async function getProfile(userId) {
 }
 
 export async function saveProfile(userId, input) {
-  const profile = {
-    name: cleanText(input.name, 100), city: cleanText(input.city, 120),
-    interest: cleanText(input.interest, 120), imageUrl: cleanText(input.imageUrl, 500), updatedAt: new Date().toISOString()
-  };
-  return update(store => { store.profiles[String(userId)] = profile; return profile; });
+  return update(store => {
+    const key = String(userId);
+    const previous = store.profiles[key] || {};
+    const profile = {
+      publicId: previous.publicId || randomUUID(),
+      name: cleanText(input.name, 100),
+      city: cleanText(input.city, 120),
+      interest: cleanText(input.interest, 120),
+      imageUrl: cleanText(input.imageUrl, 500),
+      discoverable: input.discoverable === true,
+      updatedAt: new Date().toISOString()
+    };
+    store.profiles[key] = profile;
+    return profile;
+  });
+}
+export async function listPublicProfiles() {
+  const store = await readStore();
+  return Object.values(store.profiles)
+    .filter(profile => profile && profile.discoverable === true && profile.name)
+    .map(profile => ({
+      id: profile.publicId,
+      name: profile.name,
+      city: profile.city || "",
+      interest: profile.interest || "",
+      imageUrl: profile.imageUrl || "",
+      updatedAt: profile.updatedAt || null
+    }))
+    .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
 }
 
 
