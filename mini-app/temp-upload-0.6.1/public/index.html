@@ -114,6 +114,30 @@ main{padding:30px 36px 60px;min-width:0}.top{display:flex;justify-content:space-
     <div class="section-head"><h3>Мой профиль</h3><span>Профиль участника Югорно</span></div>
     <div class="panel" style="max-width:650px"><div style="display:flex;align-items:center;gap:15px;margin-bottom:20px"><div class="avatar" id="profile-avatar" style="width:65px;height:65px;font-size:22px">К</div><div><h3 id="profile-display-name" style="margin:0">КУНДЫШ</h3><small id="profile-account-note" style="color:var(--muted)">Локальный администратор тестовой версии</small></div></div><div id="profile-summary"><div class="field"><label>Имя</label><div id="profile-summary-name">КУНДЫШ</div></div><div class="field"><label>Город или регион</label><div id="profile-summary-city">Не указан</div></div><div class="field"><label>Интересы</label><div id="profile-summary-interest">Не указаны</div></div><button class="btn" type="button" onclick="setProfileEditMode(true)">Редактировать профиль</button></div><div id="profile-edit-form" hidden><div class="field"><label>Фотография профиля</label><input id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp"><small style="color:var(--muted)">JPG, PNG или WebP, до 5 МБ</small><img id="profile-photo-preview" alt="Предпросмотр фото профиля" style="display:none;width:88px;height:88px;object-fit:cover;border-radius:50%;margin-top:10px"></div><div class="field"><label>Как к вам обращаться</label><input id="profile-name" placeholder="Ваше имя"></div><div class="field"><label>Город или регион</label><input id="profile-city" placeholder="Например, Йошкар-Ола"></div><div class="field"><label>Что вам интересно</label><select id="profile-interest"><option>Авторские путешествия</option><option>Поиск попутчиков</option><option>Походы и природа</option><option>Культура и локальные места</option><option>Фестивали и события</option></select></div><button class="btn" type="button" onclick="saveProfile()">Сохранить изменения</button><button class="btn outline" type="button" onclick="setProfileEditMode(false)">Отмена</button></div><p style="font-size:12px;color:var(--muted);margin-top:12px">Локальный профиль хранится на этом компьютере. В Telegram он будет связан с аккаунтом участника.</p></div>
   </section>
+
+    <section class="panel" id="browser-login-panel" hidden style="max-width:650px;margin-top:18px">
+      <h3>Вход администратора с ноутбука</h3>
+      <p style="color:var(--muted)">Нажмите «Получить код». Затем откройте Югорно на телефоне в основном Telegram-аккаунте и подтвердите вход этим кодом.</p>
+      <div id="device-pairing-code" style="font-size:30px;font-weight:850;letter-spacing:7px;margin:12px 0">••••••••</div>
+      <button class="btn" id="device-pairing-start" type="button">Получить код</button>
+      <small id="device-pairing-status" style="display:block;color:var(--muted);margin-top:10px">Код действует пять минут. Не сообщайте его посторонним.</small>
+    </section>
+    <section class="panel" id="owner-management-panel" hidden style="max-width:760px;margin-top:18px">
+      <h3>Управление Югорно</h3>
+      <div id="owner-pair-approval" hidden style="padding:12px 0 18px;border-bottom:1px solid var(--line);margin-bottom:14px">
+        <strong>Подтвердить вход с ноутбука</strong>
+        <p style="color:var(--muted);margin:6px 0 10px">Введите восьмизначный код, который показан в браузере на ноутбуке.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input id="owner-pair-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="8 цифр" style="max-width:180px;border:1px solid var(--line);border-radius:10px;padding:10px">
+          <button class="btn" id="owner-pair-approve" type="button">Подтвердить вход</button>
+        </div>
+        <small id="owner-pair-status" style="display:block;color:var(--muted);margin-top:8px"></small>
+      </div>
+      <strong>Администраторы и участники</strong>
+      <p style="color:var(--muted);margin:6px 0 10px">Назначать и снимать администраторов может только владелец приложения. Участник должен хотя бы один раз войти в Югорно через Telegram.</p>
+      <div id="owner-user-list" class="list"></div>
+    </section>
+  </section>
 </main>
 </div>
 <div class="modal-back" id="modal-back" onclick="if(event.target===this)closeModal()"><div class="modal"><h3 id="modal-title">Создать</h3><p id="modal-desc">Добавьте информацию.</p><div id="modal-fields"></div><div class="modal-actions"><button class="btn outline" onclick="closeModal()">Отмена</button><button class="btn" onclick="submitModal()">Сохранить</button></div></div></div>
@@ -293,6 +317,7 @@ async function authenticateTelegram(tg){
     const profileInput = document.getElementById('profile-name');
     if (profileInput && !profileInput.value) profileInput.value = displayName;
     window.yugornoTelegramUser = user;
+    await refreshAccessUI();
     await loadPublishedTrips();
     await loadPublishedCommunities();
     await loadServerProfile();
@@ -305,9 +330,10 @@ async function authenticateTelegram(tg){
 
 async function telegramApi(path, options={}){
   const initData=window.Telegram?.WebApp?.initData;
-  if(!initData&&!window.yugornoLocalDemo)throw new Error('Откройте приложение в Telegram');
-  const authHeaders=initData?{'X-Telegram-Init-Data':initData}:{'X-Local-Demo-User':'local-tester'};
-  const response=await fetch(path,{...options,headers:{...(options.headers||{}),...authHeaders}});
+  const browserSession=Boolean(window.yugornoBrowserSession);
+  if(!initData&&!window.yugornoLocalDemo&&!browserSession)throw new Error('Откройте Югорно в Telegram или подтвердите вход с телефона');
+  const authHeaders=initData?{'X-Telegram-Init-Data':initData}:browserSession?{'X-Yugorno-Device-Session':'1'}:{'X-Local-Demo-User':'local-tester'};
+  const response=await fetch(path,{credentials:'same-origin',...options,headers:{...(options.headers||{}),...authHeaders}});
   const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Ошибка запроса');return result;
 }
 async function expressInterest(id){try{const result=await telegramApi(`/api/trips/${encodeURIComponent(id)}/interest`,{method:'POST'});toast(result.result.alreadyInterested?'Вы уже откликались на это путешествие':'Отклик отправлен организатору')}catch(error){toast(error.message||'Не удалось отправить отклик')}}
@@ -326,6 +352,93 @@ async function openTripDetails(id){try{const result=await telegramApi(`/api/trip
 async function showTripInterests(id,title){try{const result=await telegramApi(`/api/my/trips/${encodeURIComponent(id)}/interests`);const back=document.getElementById('modal-back'),fields=document.getElementById('modal-fields');document.querySelector('#modal-back .modal-actions').style.display='none';document.getElementById('modal-title').textContent=`Отклики: ${title}`;document.getElementById('modal-desc').textContent=`Участников: ${result.items.length}`;fields.replaceChildren();if(!result.items.length){const empty=document.createElement('p');empty.textContent='Пока никто не откликнулся';fields.append(empty)}result.items.forEach(person=>{const row=document.createElement('div');row.className='community';const info=document.createElement('div');const name=document.createElement('strong');name.textContent=person.name;const meta=document.createElement('small');meta.textContent=[person.city,person.interest].filter(Boolean).join(' · ')||'Профиль пока не заполнен';info.append(name,meta);row.append(info);fields.append(row)});back.classList.add('show')}catch(error){toast(error.message||'Не удалось загрузить отклики')}}
 async function loadServerProfile(){try{const result=await telegramApi('/api/profile');const p=result.profile||{};const user=window.yugornoTelegramUser||{};const fallbackName=[user.first_name,user.last_name].filter(Boolean).join(' ')||(user.username?'@'+user.username:'Путешественник');const name=p.name||fallbackName;document.getElementById('profile-name').value=name;document.getElementById('profile-city').value=p.city||'';const select=document.getElementById('profile-interest');if(p.interest&&[...select.options].some(o=>o.value===p.interest||o.text===p.interest))select.value=p.interest;renderProfileSummary(name,p.city||'',p.interest||'',p.imageUrl||'');if(p.imageUrl){const preview=document.getElementById('profile-photo-preview');preview.src=p.imageUrl;preview.style.display='block'}setProfileEditMode(false)}catch(error){console.warn('Профиль не загружен:',error.message)}}
 
+async function refreshAccessUI(){
+  try{
+    const me=await telegramApi('/api/me');
+    window.yugornoCurrentRole=me.role;
+    const panel=document.getElementById('owner-management-panel');
+    const approval=document.getElementById('owner-pair-approval');
+    if(panel)panel.hidden=me.role!=='owner';
+    if(approval)approval.hidden=me.role!=='owner';
+    if(me.role==='owner')await loadAdminUsers();
+  }catch(error){window.yugornoCurrentRole='user';const panel=document.getElementById('owner-management-panel');if(panel)panel.hidden=true}
+}
+async function loadAdminUsers(){
+  const host=document.getElementById('owner-user-list');if(!host)return;
+  try{
+    const result=await telegramApi('/api/admin/users');host.replaceChildren();
+    if(!result.items.length){const empty=document.createElement('p');empty.textContent='Пока нет зарегистрированных участников.';host.append(empty);return}
+    result.items.forEach(person=>{
+      const row=document.createElement('div');row.className='row-card manage-row';
+      const info=document.createElement('div');info.style.flex='1';info.style.minWidth='180px';
+      const name=document.createElement('strong');name.textContent=person.name;
+      const meta=document.createElement('p');meta.textContent='Telegram ID: '+person.id+(person.username?' · @'+person.username:'');
+      const role=document.createElement('small');role.style.color='var(--muted)';role.textContent=person.role==='owner'?'Владелец':person.role==='admin'?'Администратор':'Участник';
+      info.append(name,meta,role);row.append(info);
+      if(person.role!=='owner'){
+        const button=document.createElement('button');button.className='btn outline';button.textContent=person.role==='admin'?'Снять права':'Назначить администратором';
+        button.addEventListener('click',async()=>{
+          button.disabled=true;
+          try{await telegramApi('/api/admin/users/'+encodeURIComponent(person.id)+'/role',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({role:person.role==='admin'?'user':'admin'})});await loadAdminUsers();toast(person.role==='admin'?'Права администратора сняты':'Назначен новый администратор')}
+          catch(error){button.disabled=false;toast(error.message||'Не удалось изменить роль')}
+        });
+        row.append(button);
+      }
+      host.append(row);
+    });
+  }catch(error){host.textContent='Не удалось загрузить список: '+error.message}
+}
+async function approveDesktopPairing(){
+  const input=document.getElementById('owner-pair-code'),status=document.getElementById('owner-pair-status'),button=document.getElementById('owner-pair-approve');
+  const code=(input?.value||'').trim();
+  if(!/^\d{8}$/.test(code)){if(status)status.textContent='Введите восемь цифр.';return}
+  button.disabled=true;
+  try{await telegramApi('/api/device-pairing/approve',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code})});input.value='';status.textContent='Вход подтверждён. Ноутбук получит защищённую сессию.';toast('Вход с ноутбука подтверждён')}
+  catch(error){status.textContent=error.message||'Не удалось подтвердить код'}
+  finally{button.disabled=false}
+}
+async function startDesktopPairing(){
+  const button=document.getElementById('device-pairing-start'),codeEl=document.getElementById('device-pairing-code'),status=document.getElementById('device-pairing-status');
+  button.disabled=true;status.textContent='Создаём одноразовый код…';
+  try{
+    const created=await fetch('/api/device-pairing/request',{method:'POST',credentials:'same-origin'}),data=await created.json();
+    if(!created.ok||!data.ok)throw new Error(data.error||'Не удалось создать код');
+    codeEl.textContent=data.code;status.textContent='Откройте Югорно на телефоне и подтвердите этот код. Он действует пять минут.';
+    const deadline=Date.now()+data.expiresIn*1000;
+    while(Date.now()<deadline){
+      await new Promise(resolve=>setTimeout(resolve,2500));
+      const response=await fetch('/api/device-pairing/poll/'+encodeURIComponent(data.requestId),{credentials:'same-origin'});
+      const result=await response.json();
+      if(response.ok&&result.status==='approved'){
+        window.yugornoBrowserSession=true;window.yugornoTelegramUser={id:'owner-device',first_name:'Владелец'};
+        document.getElementById('browser-login-panel').hidden=true;
+        const label=document.querySelector('.user span');if(label)label.textContent='Владелец Югорно';
+        await refreshAccessUI();await loadPublishedTrips();await loadPublishedCommunities();await loadServerProfile();await loadMyTrips();await loadMyCommunities();
+        toast('Защищённый вход выполнен');return;
+      }
+    }
+    throw new Error('Срок действия кода истёк. Создайте новый.');
+  }catch(error){status.textContent=error.message||'Не удалось выполнить вход';codeEl.textContent='••••••••'}
+  finally{button.disabled=false}
+}
+async function initBrowserSession(){
+  if(window.Telegram?.WebApp?.initData)return;
+  const panel=document.getElementById('browser-login-panel');if(!panel)return;
+  try{
+    const statusResponse=await fetch('/api/status',{cache:'no-store'}),status=statusResponse.ok?await statusResponse.json():{};
+    if(status.localDemoEnabled){panel.hidden=true;return}
+    panel.hidden=false;
+    const response=await fetch('/api/me',{headers:{'X-Yugorno-Device-Session':'1'},credentials:'same-origin'});
+    if(!response.ok)return;
+    const me=await response.json();if(!me.ok)return;
+    window.yugornoBrowserSession=true;window.yugornoTelegramUser={id:me.user.id,first_name:me.user.firstName||'Владелец'};
+    const label=document.querySelector('.user span');if(label)label.textContent=me.user.firstName||'Владелец Югорно';
+    panel.hidden=true;await refreshAccessUI();await loadPublishedTrips();await loadPublishedCommunities();await loadServerProfile();await loadMyTrips();await loadMyCommunities();
+  }catch(error){console.warn('Сессия браузера не подтверждена:',error.message)}
+}
+document.getElementById('device-pairing-start')?.addEventListener('click',startDesktopPairing);
+document.getElementById('owner-pair-approve')?.addEventListener('click',approveDesktopPairing);
+
 async function initLocalDemoMode(){
   if(window.Telegram?.WebApp?.initData)return;
   try{
@@ -339,6 +452,7 @@ async function initLocalDemoMode(){
   }catch(error){console.warn('Локальный режим недоступен:',error.message)}
 }
 initLocalDemoMode();
+initBrowserSession();
 
 async function loadImageManifest(){
   try {
