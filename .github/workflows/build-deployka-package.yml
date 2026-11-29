@@ -25,7 +25,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: ''
 
       - name: Install dependencies and run tests
         working-directory: mini-app/temp-upload-0.6.1
@@ -43,9 +42,8 @@ jobs:
           npm install --package-lock-only --omit=dev
           rm -rf node_modules .yugorno-data .yugorno-uploads .yugorno-private-uploads
           find . -name '.DS_Store' -delete
+          zip -qr ../yugorno-deployka-test.zip .
           cd ..
-          zip -qr yugorno-deployka-test.zip deploy-package
-          mv yugorno-deployka-test.zip yugorno-deployka-test.zip
 
       - name: Upload package
         uses: actions/upload-artifact@v4
