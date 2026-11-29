@@ -37,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p deploy-package
-          git archive HEAD mini-app/temp-upload-0.6.1 | tar -x --strip-components=3 -C deploy-package
+          git archive HEAD mini-app/temp-upload-0.6.1 | tar -x --strip-components=2 -C deploy-package
           cd deploy-package
           npm install --package-lock-only --omit=dev
           rm -rf node_modules .yugorno-data .yugorno-uploads .yugorno-private-uploads
