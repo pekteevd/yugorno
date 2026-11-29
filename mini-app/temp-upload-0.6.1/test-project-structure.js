@@ -193,3 +193,17 @@ test('place geocoding is explicit, cached, throttled, and uses safe text renderi
   assert.match(map, /item\.textContent=label/);
   assert.match(map, /place-location-search.*onclick=searchPlaceLocation/s);
 });
+
+
+test('production owner administration and desktop pairing are protected on the server', async () => {
+  const server = await readFile(new URL('./server.js', import.meta.url), 'utf8');
+  const env = await readFile(new URL('./.env.example', import.meta.url), 'utf8');
+  assert.match(server, /YUGORNO_OWNER_TELEGRAM_ID is required in production/);
+  assert.match(server, /SESSION_SECRET must contain at least 32 characters/);
+  assert.match(server, /app\.patch\("\/api\/admin\/users\/:id\/role", requireTelegramUser, requireOwner/);
+  assert.match(server, /app\.post\("\/api\/device-pairing\/approve", requireTelegramUser, requireOwner/);
+  assert.match(server, /HttpOnly; SameSite=Strict/);
+  assert.match(server, /csrf_origin_check_failed/);
+  assert.match(env, /YUGORNO_OWNER_TELEGRAM_ID=/);
+  assert.match(env, /SESSION_SECRET=/);
+});

@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID, randomInt, createHmac, timingSafeEqual } from "node:crypto";
 import { validateTelegramInitData } from "./telegram-auth.js";
+import { configuredOwnerId, listKnownUsers, registerKnownUser, resolveUserRole, setUserRole } from "./access-control.js";
 import { createTrip, listTrips, getTrip, updateTrip, unpublishTrip, createCommunity, listCommunities, updateCommunity, unpublishCommunity, listMyCommunities, listCommunityMembers, removeCommunityMember, getProfile, saveProfile, expressTripInterest, joinCommunity, listMyTrips, listTripInterests, listPlaces, getPlace, listMyPlaces, createPlace, updatePlace, moderatePlace, createImpression, listImpressions, moderateImpression, listRoutes, createRoute, savePlace, unsavePlace, listSavedPlaces, listMapModerationQueue, moderateRoute, canViewMapUpload } from "./data-store.js";
 
 const app = express();
@@ -24,13 +25,19 @@ const botEnabled = Boolean(BOT_TOKEN && BOT_TOKEN !== TOKEN_PLACEHOLDER);
 const botPollingDisabled = process.env.DISABLE_BOT_POLLING === "true";
 const localDemoEnabled = process.env.NODE_ENV !== "production" && (process.env.LOCAL_DEMO_MODE === "true" || !botEnabled);
 const SESSION_SECRET = process.env.SESSION_SECRET?.trim() || (process.env.NODE_ENV !== "production" ? "local-yugorno-session-secret-change-before-deploy" : "");
-if (process.env.NODE_ENV === "production" && !botEnabled) {
-  throw new Error("BOT_TOKEN is required in production. Add it to the hosting environment before starting Yugorno.");
-}
+const OWNER_TELEGRAM_ID = configuredOwnerId();
+const DEVICE_COOKIE = "yugorno_device";
+if (OWNER_TELEGRAM_ID && !/^[1-9]\d{0,19}$/.test(OWNER_TELEGRAM_ID)) throw new Error("YUGORNO_OWNER_TELEGRAM_ID must be a numeric Telegram user ID.");
+if (process.env.NODE_ENV === "production" && !botEnabled) throw new Error("BOT_TOKEN is required in production. Add it to the hosting environment before starting Yugorno.");
+if (process.env.NODE_ENV === "production" && !OWNER_TELEGRAM_ID) throw new Error("YUGORNO_OWNER_TELEGRAM_ID is required in production to protect owner administration.");
+if (process.env.NODE_ENV === "production" && (!SESSION_SECRET || SESSION_SECRET.length < 32)) throw new Error("SESSION_SECRET must contain at least 32 characters in production.");
+const pairingRequests = new Map();
+const pairingRequestCooldown = new Map();
 const waOtpChallenges = new Map();
 const waOtpCooldown = new Map();
 
 app.disable("x-powered-by");
+app.set("trust proxy", 1);
 app.use(express.json({ limit: "8mb" }));
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -88,13 +95,16 @@ app.get("/health", (_req, res) => {
 app.get("/api/status", (_req, res) => {
   res.json({
     app: "Югорно",
+    version: "0.6.1",
     botConfigured: botEnabled,
     miniAppConfigured: Boolean(WEBAPP_URL),
     telegramAuthAvailable: botEnabled,
+    ownerConfigured: Boolean(OWNER_TELEGRAM_ID),
+    browserPairingAvailable: Boolean(OWNER_TELEGRAM_ID && SESSION_SECRET),
     whatsappAuthAvailable: Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_OTP_TEMPLATE && SESSION_SECRET),
     botPollingEnabled: botEnabled && !botPollingDisabled,
     botUsername: BOT_USERNAME,
-    localDemoEnabled
+    localDemoEnabled: process.env.NODE_ENV !== "production" && localDemoEnabled
   });
 });
 
@@ -159,12 +169,104 @@ app.post("/api/auth/whatsapp/verify-code", (req, res) => {
   res.json({ ok: true, sessionToken: signPhoneSession(phone), user: { id: `wa:${phone}`, phone, provider: "whatsapp" } });
 });
 
-app.post("/api/auth/telegram", (req, res) => {
-  const result = validateTelegramInitData(req.body?.initData, botEnabled ? BOT_TOKEN : "", AUTH_MAX_AGE_SECONDS);
-  if (!result.ok || !result.user?.id) {
-    return res.status(401).json({ ok: false, error: "telegram_auth_failed" });
+app.post("/api/auth/telegram", async (req, res, next) => {
+  try {
+    const result = validateTelegramInitData(req.body?.initData, botEnabled ? BOT_TOKEN : "", AUTH_MAX_AGE_SECONDS);
+    if (!result.ok || !result.user?.id) return res.status(401).json({ ok: false, error: "telegram_auth_failed" });
+    await registerKnownUser(result.user);
+    const role = await resolveUserRole(result.user.id);
+    return res.json({ ok: true, user: result.user, role, authDate: result.authDate });
+  } catch (error) { next(error); }
+});
+
+function parseCookies(header) {
+  const out = {};
+  for (const part of String(header || "").split(";")) {
+    const i = part.indexOf("="); if (i <= 0) continue;
+    try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch {}
   }
-  return res.json({ ok: true, user: result.user, authDate: result.authDate });
+  return out;
+}
+function signDeviceSession(userId) {
+  const payload = Buffer.from(JSON.stringify({ sub: String(userId), exp: Date.now() + 7 * 86400_000, kind: "owner-device" })).toString("base64url");
+  return payload + "." + createHmac("sha256", SESSION_SECRET).update(payload).digest("base64url");
+}
+function verifyDeviceSession(token) {
+  if (!SESSION_SECRET || typeof token !== "string") return null;
+  const [payload, signature] = token.split("."); if (!payload || !signature) return null;
+  const expected = createHmac("sha256", SESSION_SECRET).update(payload).digest();
+  let actual; try { actual = Buffer.from(signature, "base64url"); } catch { return null; }
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
+  try { const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")); return data.kind === "owner-device" && data.sub === OWNER_TELEGRAM_ID && data.exp > Date.now() ? { id: data.sub, provider: "device" } : null; } catch { return null; }
+}
+function sameOriginRequest(req) {
+  const origin = req.get("Origin"); if (!origin) return false;
+  const protocol = req.get("x-forwarded-proto")?.split(",")[0]?.trim() || req.protocol;
+  return origin === protocol + "://" + req.get("host");
+}
+function requireOwner(req, res, next) {
+  if (!OWNER_TELEGRAM_ID || String(req.telegramUser?.id || "") !== OWNER_TELEGRAM_ID) return res.status(403).json({ ok: false, error: "owner_required" });
+  next();
+}
+app.get("/api/me", requireTelegramUser, async (req, res, next) => {
+  try { res.json({ ok: true, user: { id: String(req.telegramUser.id), firstName: req.telegramUser.first_name || "", username: req.telegramUser.username || "" }, role: await resolveUserRole(req.telegramUser.id) }); }
+  catch (error) { next(error); }
+});
+app.get("/api/admin/users", requireTelegramUser, requireOwner, async (_req, res, next) => {
+  try { res.json({ ok: true, items: await listKnownUsers() }); } catch (error) { next(error); }
+});
+app.patch("/api/admin/users/:id/role", requireTelegramUser, requireOwner, async (req, res, next) => {
+  try {
+    const role = req.body?.role;
+    if (role !== "admin" && role !== "user") return res.status(400).json({ ok: false, error: "invalid_role" });
+    const result = await setUserRole(req.telegramUser.id, req.params.id, role);
+    if (!result) return res.status(404).json({ ok: false, error: "user_not_found" });
+    res.json({ ok: true, result });
+  } catch (error) { if (error instanceof TypeError) return res.status(400).json({ ok: false, error: error.message }); next(error); }
+});
+app.post("/api/device-pairing/request", (req, res) => {
+  if (!OWNER_TELEGRAM_ID || !SESSION_SECRET) return res.status(503).json({ ok: false, error: "browser_pairing_not_configured" });
+  const ip = String(req.ip || req.socket?.remoteAddress || "unknown");
+  const last = pairingRequestCooldown.get(ip) || 0;
+  if (Date.now() - last < 30000) return res.status(429).json({ ok: false, error: "pairing_rate_limited" });
+  const now = Date.now();
+  for (const [id, item] of pairingRequests) if (item.expiresAt <= now || item.status !== "pending") pairingRequests.delete(id);
+  let code, codeHash;
+  do { code = String(randomInt(10000000, 100000000)); codeHash = createHmac("sha256", SESSION_SECRET).update(code).digest("hex"); }
+  while ([...pairingRequests.values()].some(item => item.codeHash === codeHash));
+  const requestId = randomUUID();
+  pairingRequests.set(requestId, { codeHash, status: "pending", createdAt: now, expiresAt: now + 300000, userId: null });
+  pairingRequestCooldown.set(ip, now);
+  res.status(201).json({ ok: true, requestId, code, expiresIn: 300 });
+});
+app.post("/api/device-pairing/approve", requireTelegramUser, requireOwner, (req, res) => {
+  const code = String(req.body?.code || "").trim();
+  if (!/^\d{8}$/.test(code)) return res.status(400).json({ ok: false, error: "invalid_pairing_code" });
+  const digest = createHmac("sha256", SESSION_SECRET).update(code).digest();
+  for (const [requestId, item] of pairingRequests) {
+    if (item.status !== "pending" || item.expiresAt <= Date.now()) continue;
+    const expected = Buffer.from(item.codeHash, "hex");
+    if (expected.length === digest.length && timingSafeEqual(expected, digest)) {
+      item.status = "approved"; item.userId = OWNER_TELEGRAM_ID; item.approvedAt = Date.now();
+      return res.json({ ok: true, requestId });
+    }
+  }
+  res.status(404).json({ ok: false, error: "pairing_code_not_found_or_expired" });
+});
+app.get("/api/device-pairing/poll/:requestId", (req, res) => {
+  const item = pairingRequests.get(req.params.requestId);
+  if (!item || item.expiresAt <= Date.now()) { pairingRequests.delete(req.params.requestId); return res.status(404).json({ ok: false, error: "pairing_request_expired" }); }
+  if (item.status !== "approved" || item.userId !== OWNER_TELEGRAM_ID) return res.json({ ok: true, status: "pending" });
+  const token = signDeviceSession(item.userId);
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  res.setHeader("Set-Cookie", DEVICE_COOKIE + "=" + encodeURIComponent(token) + "; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict" + secure);
+  pairingRequests.delete(req.params.requestId);
+  res.json({ ok: true, status: "approved" });
+});
+app.post("/api/device-session/logout", requireTelegramUser, requireOwner, (req, res) => {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  res.setHeader("Set-Cookie", DEVICE_COOKIE + "=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict" + secure);
+  res.json({ ok: true });
 });
 
 function requireTelegramUser(req, res, next) {
@@ -176,12 +278,20 @@ function requireTelegramUser(req, res, next) {
     req.telegramUser = { id: 'local-tester', first_name: 'Локальный тестировщик' };
     return next();
   }
+  const deviceRequested = req.get("X-Yugorno-Device-Session") === "1";
+  const deviceSession = deviceRequested ? verifyDeviceSession(parseCookies(req.headers.cookie)[DEVICE_COOKIE]) : null;
+  if (deviceSession) {
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && !sameOriginRequest(req)) return res.status(403).json({ ok: false, error: "csrf_origin_check_failed" });
+    req.telegramUser = { id: deviceSession.id, first_name: "Владелец", provider: "device" };
+    return next();
+  }
   const phoneSession = verifyPhoneSession(req.get("X-Yugorno-Session"));
   if (phoneSession) { req.telegramUser = { id: phoneSession.id, first_name: phoneSession.phone, phone: phoneSession.phone }; return next(); }
   const initData = req.get("X-Telegram-Init-Data") || req.body?.initData;
   const result = validateTelegramInitData(initData, botEnabled ? BOT_TOKEN : "", AUTH_MAX_AGE_SECONDS);
   if (!result.ok || !result.user?.id) return res.status(401).json({ ok: false, error: "telegram_auth_required" });
   req.telegramUser = result.user;
+  registerKnownUser(result.user).catch(error => console.error("Could not register Telegram user:", error.message));
   next();
 }
 
@@ -301,10 +411,13 @@ function isLocalDemoAdminRequest(req) {
   const loopbackRemote = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
   return localDemoEnabled && loopbackHost && loopbackRemote && req.get('X-Local-Demo-User') === 'local-tester';
 }
-function requireMapModerator(req, res, next) {
-  const userId = String(req.telegramUser?.id || "");
-  if (!isLocalDemoAdminRequest(req) && !MAP_MODERATORS.has(userId)) return res.status(403).json({ ok: false, error: "moderator_required" });
-  next();
+async function requireMapModerator(req, res, next) {
+  try {
+    const userId = String(req.telegramUser?.id || "");
+    const role = await resolveUserRole(userId);
+    if (!isLocalDemoAdminRequest(req) && !MAP_MODERATORS.has(userId) && !["owner", "admin"].includes(role)) return res.status(403).json({ ok: false, error: "moderator_required" });
+    next();
+  } catch (error) { next(error); }
 }
 function authorLabel(user) {
   return [user?.first_name, user?.last_name].filter(Boolean).join(" ") || user?.username || "";

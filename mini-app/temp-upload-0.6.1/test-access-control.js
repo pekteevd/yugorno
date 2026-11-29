@@ -1,0 +1,16 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+const temp=await mkdtemp(path.join(os.tmpdir(),"yugorno-access-"));
+process.env.YUGORNO_DATA_DIR=temp;
+process.env.YUGORNO_OWNER_TELEGRAM_ID="123456789";
+const access=await import("./access-control.js?test="+randomUUID());
+test("configured Telegram ID is the only owner",async()=>{assert.equal(await access.resolveUserRole("123456789"),"owner");assert.equal(await access.resolveUserRole("987654321"),"user");assert.equal(await access.resolveUserRole("local-tester"),"user")});
+test("known users are recorded with safe public fields",async()=>{await access.registerKnownUser({id:987654321,first_name:"Иван",last_name:"Тестов",username:"ivan_test"});const u=(await access.listKnownUsers()).find(x=>x.id==="987654321");assert.equal(u.name,"Иван Тестов");assert.equal(u.username,"ivan_test");assert.equal(u.role,"user");assert.equal(Object.hasOwn(u,"phone"),false)});
+test("only owner can promote a registered user",async()=>{await assert.rejects(()=>access.setUserRole("987654321","987654321","admin"),/owner_required/);const r=await access.setUserRole("123456789","987654321","admin");assert.equal(r.role,"admin");assert.equal(await access.resolveUserRole("987654321"),"admin")});
+test("owner cannot be demoted and admin can be revoked",async()=>{await assert.rejects(()=>access.setUserRole("123456789","123456789","user"),/invalid_target_user/);const r=await access.setUserRole("123456789","987654321","user");assert.equal(r.role,"user");assert.equal(await access.resolveUserRole("987654321"),"user")});
+test("role changes persist with an audit trail",async()=>{const s=JSON.parse(await readFile(path.join(temp,"access-control.json"),"utf8"));assert.equal(s.admins.length,0);assert.equal(s.audit.length,2);assert.equal(s.audit.at(-1).targetId,"987654321")});
+test.after(async()=>{await rm(temp,{recursive:true,force:true})});
